@@ -1,6 +1,6 @@
 # 构建、运行与签名说明
 
-> 本工程**尚未在 Xcode 中编译过**（编写环境为 Windows 10，无 macOS / Xcode）。以下步骤是标准的 Xcode 流程与基于工程配置的推断，首次打开时可能需要处理少量编译错误或警告。
+> 本工程已在 2026-12-22 通过 GitHub Actions 的 macOS 运行器（Xcode 16.4，Intel）编译成功并产出未签名 IPA（见 [TEST_PLAN_AND_REPORT.md](TEST_PLAN_AND_REPORT.md) 与 [CLOUD_BUILD.md](CLOUD_BUILD.md)）；但**尚未在 Xcode 图形界面中打开操作过，也未在真机或模拟器运行过**。以下签名、安装步骤为标准的 Xcode 流程与基于工程配置的推断，首次在 Mac 上操作时可能需要处理签名/设备相关的问题。
 
 ## 1. 环境要求
 

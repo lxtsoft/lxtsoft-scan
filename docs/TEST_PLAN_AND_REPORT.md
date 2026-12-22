@@ -1,39 +1,44 @@
 # 测试计划与当前验证报告
 
-> 本文件包含两部分：**测试计划**（在 macOS + Xcode 环境应执行的完整用例）与**当前验证报告**（截至本文档生成时实际完成的检查）。
-> 截至当前，工程**未执行构建、未在 iOS 15 设备/模拟器运行、未在真机运行、未做离线实测、未做 Office 可编辑性实测**；下文所有“未执行/未验证”均为真实状态。
+> 本文件包含两部分：**测试计划**（在 macOS + Xcode 或 iPhone 上应执行的完整用例）与**当前验证报告**（截至本文档更新时实际完成的检查）。
+> 截至 2026-12-22：工程**已通过 GitHub Actions 云端 macOS 编译并产出未签名 IPA**；但**未在 iOS 15 设备/模拟器运行、未在真机运行、未做离线实测、未做 Office 可编辑性实测**。下文除“编译构建”与“静态检查”外，所有“未执行/未验证”均为真实状态。
 
 ## 一、当前验证状态总览
 
 | 项目 | 状态 | 说明 |
 | --- | --- | --- |
-| 构建（xcodebuild / Xcode） | **未执行** | 当前为 Windows 10 环境，无 Xcode / Swift 工具链，无法编译 |
-| 静态检查（`scripts/static_check.py`） | **通过** | 33 个 Swift 文件、118 个项目内类型；括号配对/顶层类型重名通过；可用性/静态成员检查无警告；未识别标识符均为系统类型（见下） |
-| iOS 15 兼容性 | **未验证** | 仅通过代码审查规避了 iOS 16+ API（NavigationStack、PhotosPicker、`presentationDetents`、`Grid` 等），未在 iOS 15 模拟器/设备运行 |
-| 真机（相机、权限、性能） | **未验证** | 未在 iPhone 上安装运行 |
+| 构建（xcodebuild / Xcode） | **通过（云端）** | 2026-12-22 GitHub Actions `iOS Build Check`（run [50945264647](https://github.com/lxtsoft/lxtsoft-scan/actions/runs/50945264647)，提交 `baa28bd`，Xcode 16.4，`macos-15-intel`）：模拟器 Debug 构建 `** BUILD SUCCEEDED **`，真机 Release 无签名归档 `** ARCHIVE SUCCEEDED **`；无 Swift 编译警告。详见 5.1 |
+| 静态检查（`scripts/static_check.py`） | **通过** | 33 个 Swift 文件、118 个项目内类型；括号配对/顶层类型重名通过；可用性/静态成员检查无警告；未识别标识符均为系统类型（见 5.2） |
+| iOS 15 兼容性 | **未验证（运行层面）** | 部署目标 15.0，已用 Xcode 16.4 在 `IPHONEOS_DEPLOYMENT_TARGET=15.0` 下编译通过（使用高于 15.0 的 API 未加 `#available` 保护会编译报错），但未在 iOS 15 模拟器/设备运行 |
+| 真机（相机、权限、性能） | **未验证** | 未在 iPhone 上安装运行；未签名 IPA 不能直接安装 |
 | 离线可用 | **未验证（运行层面）** | 源码中无网络请求 API（已 grep 确认），未做飞行模式实测 |
 | Office 可编辑性 | **未验证** | 未在 Word/Excel/WPS/Pages 中打开输出文件 |
 | 与全能扫描王对比 | **未执行** | 未宣称“超过”；方案见第六节 |
-| IPA / 签名 | **未生成** | 无 macOS 环境，签名与安装步骤见 [BUILD_AND_SIGN.md](BUILD_AND_SIGN.md) |
+| IPA / 签名 | **未签名 IPA 已生成** | 产物 `LXTsoftScan-unsigned-ipa`（936,168 字节 zip；IPA 936,913 字节），无签名，需按 [CLOUD_BUILD.md](CLOUD_BUILD.md) 第四节自签或由 Mac 签名；签名与安装步骤见 [BUILD_AND_SIGN.md](BUILD_AND_SIGN.md) |
 
-静态检查的局限：它是基于正则与关键字表的轻量检查，**不能替代 Swift 编译器**；类型推断错误、协议实现缺失、API 签名不匹配、警告等只有 `xcodebuild` 能发现。因此“构建：未执行”是首要去除的风险。
+说明：首次云端运行曾因 `ConversionService.swift` 调用了不存在的 `PDFSelection.selectionsByWord()` 而编译失败（1 个错误、2 个未使用返回值警告），已改用 `PDFPage.characterBounds(at:)` 逐字符构建词坐标并修复；修复后编译通过。编译通过只说明代码可构建，**不代表功能正确或效果已验收**；运行行为仍需按下文用例在设备/模拟器上验证。
 
-## 二、构建与安装步骤（待在 macOS 执行）
+## 二、构建与安装步骤
+
+**已执行的云端构建**：推送到 `main` 自动触发 [`.github/workflows/ios-build.yml`](../.github/workflows/ios-build.yml)，无需本地 Mac；结果与排查记录见 [CLOUD_BUILD.md](CLOUD_BUILD.md) 第六节。
+
+**待在 macOS 执行（本地 Xcode 流程，用于模拟器运行与真机安装）**：
 
 1. 将工程复制到 macOS，Xcode 15 或更高版本打开 `LXTsoftScan.xcodeproj`。
-2. 选择 `LXTsoftScan` scheme 与任一 iOS 15.0 模拟器，`⌘B` 构建，记录编译错误并修复（预期首次可能有个别 Swift 编译问题）。
-3. `⌘R` 在模拟器运行；连接真机后，在 Signing & Capabilities 选择 Team，修改 Bundle Identifier（如 `com.example.lxtsoftscan`）后安装。
-4. 如需 IPA：Product → Archive → Distribute App（Development / Ad Hoc / App Store），步骤同 [BUILD_AND_SIGN.md](BUILD_AND_SIGN.md)。
+2. 选择 `LXTsoftScan` scheme 与任一 iOS 15.0 模拟器，`⌘B` 构建，`⌘R` 运行。
+3. 连接真机后，在 Signing & Capabilities 选择 Team，修改 Bundle Identifier（如 `com.example.lxtsoftscan`）后安装。
+4. 如需分发用 IPA：Product → Archive → Distribute App（Development / Ad Hoc / App Store），步骤同 [BUILD_AND_SIGN.md](BUILD_AND_SIGN.md)。
+5. 无 Mac 时可在 Windows 用 Sideloadly / AltStore 对未签名 IPA 自签安装（见 [CLOUD_BUILD.md](CLOUD_BUILD.md) 第四节），**尚未实际执行过**。
 
 ## 三、功能测试用例
 
-结果列填写：通过 / 失败（附现象）/ 阻塞。以下用例当前 **全部为“未执行”**。
+结果列填写：通过 / 失败（附现象）/ 阻塞。除 A1（编译层面已通过）外，以下用例当前 **全部为“未执行”**。
 
 ### A. 设备、系统与权限
 
 | 编号 | 用例 | 步骤 | 预期结果 | 结果 |
 | --- | --- | --- | --- | --- |
-| A1 | iOS 15 构建 | Xcode 15，iOS 15.0 模拟器构建 | 0 error；检查 warning | 未执行 |
+| A1 | iOS 15 构建 | Xcode 15，iOS 15.0 模拟器构建 | 0 error；检查 warning | **通过（编译层面）**：Xcode 16.4 对 `generic/platform=iOS Simulator`（部署目标 15.0）Debug 构建 0 error 0 Swift warning；未在 iOS 15 模拟器实际启动（见 A2） |
 | A2 | iOS 15 运行 | iOS 15.0 真机（若可得）或模拟器 | 五个入口可进入；字体/布局正常；图标无缺失 | 未执行 |
 | A3 | 当前系统回归 | iOS 17/18 真机运行 | 全流程可用 | 未执行 |
 | A4 | 首次相机授权 | 全新安装 → 文件扫描 → 拍摄 | 弹出相机权限说明（中文理由），允许后进入相机 | 未执行 |
@@ -174,7 +179,25 @@
 - **离线**：A9、I1 通过。
 - **稳定性**：H 类无崩溃、无数据损坏；性能数据记录在案。
 
-## 五、当前静态检查结果（唯一已执行的检查）
+## 五、已执行的检查
+
+### 5.1 云端编译构建记录（2026-12-22 已执行）
+
+| 项目 | 内容 |
+| --- | --- |
+| 仓库 / 分支 | <https://github.com/lxtsoft/lxtsoft-scan>（公开），`main` |
+| 工作流 | `.github/workflows/ios-build.yml`（`iOS Build Check`），`runs-on: macos-15-intel` |
+| 运行 | run [50945264647](https://github.com/lxtsoft/lxtsoft-scan/actions/runs/50945264647)，提交 `baa28bd` |
+| 工具链 | Xcode 16.4（macOS Intel 运行器） |
+| 模拟器构建 | `xcodebuild -project LXTsoftScan.xcodeproj -scheme LXTsoftScan -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO clean build` → `** BUILD SUCCEEDED **`（x86_64 切片） |
+| 真机归档 | `xcodebuild -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -archivePath build/LXTsoftScan.xcarchive CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO archive` → `** ARCHIVE SUCCEEDED **`（未签名） |
+| 产物 | Artifact `LXTsoftScan-unsigned-ipa`：936,168 字节 zip；内含 `Payload/LXTsoftScan.app/`（`LXTsoftScan` 可执行文件 1,851,656 字节、`Assets.car` 206,976 字节、`Info.plist` 1,635 字节、App 图标 8,936 字节等）。解压后 IPA 936,913 字节；本地副本 `build/LXTsoftScan-unsigned.ipa`（被 `.gitignore` 忽略） |
+| 日志中的警告 | 无 Swift 编译警告；仅 `appintentsmetadataprocessor` 提示“Metadata extraction skipped. No AppIntents.framework dependency found.”（工程未使用 App Intents，无害）与 `actions/checkout@v4` 的 Node.js 20 弃用提示 |
+| 排查记录 | ① 初版 `runs-on: macos-latest`（arm64）排队约 15 分钟未获运行器（“The job was not acquired by Runner of type hosted”），改用 `macos-15-intel` 后立即执行；② 首次编译失败：`ConversionService.swift:234: error: value of type 'PDFSelection' has no member 'selectionsByWord'`，另有 2 条返回值未使用警告；修复后通过 |
+
+这次构建确认了：工程文件与共享 Scheme 可被 `xcodebuild` 解析；33 个源文件在部署目标 15.0 下通过 Swift 编译器的可用性检查；Asset 目录、`Info.plist` 与图标可打包；Release 真机归档可完成到未签名 IPA。**未确认**：应用能启动、界面正常、各功能在运行时正确、iOS 15 实机/模拟器表现、签名与安装。
+
+### 5.2 静态检查结果
 
 执行命令：在项目根目录运行 `python scripts/static_check.py`（Windows，Python 3.15.2）。
 

@@ -92,7 +92,23 @@ xcodebuild -project LXTsoftScan.xcodeproj -scheme LXTsoftScan \
 2. **云 Mac**：在云 Mac 上完成同样的 Archive/Upload 流程；账号开启双重认证，尽量使用 App Store Connect API Key 而不是明文密码。
 3. **CI 云端签名上传**：在 GitHub Actions/Codemagic 中配置证书 `.p12`、描述文件（或自动签名 + API Key），增加导出上传步骤。这需要付费账号和额外配置，属于后续工作。
 
-## 六、对当前工程的现实影响
+## 六、已实际执行的结果（2026-12-22）
 
-- 以上路线都**还没有实际运行过**；当前工程仍处于“构建未执行”状态。第一次在 GitHub Actions 或借用 Mac 上跑 `xcodebuild`，才会首次得到真正的编译结果，届时可能出现需要修正的编译错误或警告。
-- 建议先走**路线 1**（GitHub Actions 免费验证编译），成本最低；等编译通过、拿到未签名 IPA 后，再决定借 Mac（最快真机）还是买二手 Mac mini（长期）。
+- 公开仓库：<https://github.com/lxtsoft/lxtsoft-scan>，首次推送即触发 `iOS Build Check`。
+- 第 1 次运行（`macos-latest`，arm64）：排队约 15 分钟后因 `The job was not acquired by Runner of type hosted` 取消，未执行任何步骤。于是把 `runs-on` 改为 `macos-15-intel`。
+- 第 2 次运行（`macos-15-intel`）：立即分配运行器，**编译失败**，唯一错误为 `ConversionService.swift:234: error: value of type 'PDFSelection' has no member 'selectionsByWord'`，另有 2 条“返回值未使用”警告。
+- 修复：改用 `PDFPage.string` + `PDFPage.characterBounds(at:)` 逐字符建立坐标并按空白切词，删除不存在的 `selectionsByWord()` 调用；同时消除 2 条警告。
+- 第 3 次运行（run <https://github.com/lxtsoft/lxtsoft-scan/actions/runs/50945264647>，提交 `baa28bd`）：**全部成功**
+  - Xcode 16.4；
+  - `Build for iOS Simulator`：`** BUILD SUCCEEDED **`（x86_64，Debug，未签名）；
+  - `Archive for device (unsigned)`：`** ARCHIVE SUCCEEDED **`（Release，未签名）；
+  - 产物 `LXTsoftScan-unsigned-ipa`：936,168 字节 zip，解压出的 IPA 为 936,913 字节，内含 `Payload/LXTsoftScan.app/LXTsoftScan`（1,851,656 字节）、`Assets.car`、`Info.plist` 与 App 图标；
+  - 构建日志中没有 Swift 编译警告，仅有 `appintentsmetadataprocessor` 的“No AppIntents.framework dependency found”（无害）与 `actions/checkout@v4` 的 Node.js 20 弃用提示。
+- 本次产物已下载到本地 `build/LXTsoftScan-unsigned.ipa`（被 `.gitignore` 忽略，不在仓库中）；也可从该次运行的 Artifacts 下载。
+- 该 IPA **未签名**，需按第四节用 Sideloadly / AltStore 自签，或交给有 Mac 的人用 Xcode 签名安装；**尚未在任何模拟器或真机上运行过**。
+- 这次编译同时验证了：工程文件/共享 Scheme 可被 `xcodebuild` 正确解析、全部 33 个 Swift 源文件在 iOS 15.0 部署目标下通过编译器的可用性检查（使用高于 iOS 15 的 API 而未加保护会直接报错）、Asset 目录与 `Info.plist` 可正常打包。
+
+## 七、对当前工程的现实影响
+
+- “构建是否通过”已不再未知；但编译通过不等于功能验收。仍需在真机/模拟器上按 [TEST_PLAN_AND_REPORT.md](TEST_PLAN_AND_REPORT.md) 执行运行测试。
+- 下一步：用 Sideloadly/AltStore 在 Windows 上给 `build/LXTsoftScan-unsigned.ipa` 自签安装到 iPhone，或借 Mac 用免费 Apple ID 直接运行，优先验证 A（权限）、B1–B4（扫描）、C2–C3（打印增强）、E1–E2（PDF）、F1/F7/F11/F14（转换）。

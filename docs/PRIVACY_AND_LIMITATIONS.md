@@ -1,6 +1,6 @@
 # 隐私说明与已知限制
 
-> 适用版本：LXTsoftScan 1.0.0（源代码工程，**未经 Xcode 编译、未经真机运行验证**，详见 [TEST_PLAN_AND_REPORT.md](TEST_PLAN_AND_REPORT.md)）。
+> 适用版本：LXTsoftScan 1.0.0（源代码工程，**已由 Xcode 16.4 在 GitHub Actions 云端编译通过并产出未签名 IPA，但未经模拟器/真机运行验证**，详见 [TEST_PLAN_AND_REPORT.md](TEST_PLAN_AND_REPORT.md)）。
 
 ## 一、隐私说明
 
@@ -9,7 +9,7 @@
 - 工程内**没有**任何网络请求代码：未使用 `URLSession`、`Network`、`WKWebView`、`SFSafariViewController`，源码中出现的 `http://` 字符串仅为 OOXML 文件的 XML 命名空间标识（`schemas.openxmlformats.org` 等）与 `Info.plist` 的 DTD 声明，不会发起连接。
 - 未集成任何第三方 SDK、广告、统计或崩溃上报组件；Office 转换所需的 ZIP/XML 读写全部由工程内 `ZipArchive.swift` 与 `Foundation.XMLParser` 实现。
 - `Info.plist` 中 `ITSAppUsesNonExemptEncryption` 为 `false`（仅使用系统自带的 TLS 之外无加密导出；PDF 密码保护使用 PDFKit 内置标准加密，属于豁免范围）。
-- 由于未在真机上用抓包或飞行模式实测，“完全离线可用”目前只是**源码层面的结论**，尚未经过运行验证。
+- 由于未在真机上用抓包或飞行模式实测，“完全离线可用”目前只是**源码层面的结论**（仅已确认代码可编译通过），尚未经过运行验证。
 
 ### 2. 无账号、无云端
 
@@ -110,10 +110,10 @@
   - 仅生成 `xl/workbook.xml`、`xl/_rels/workbook.xml.rels`、工作表 XML、`xl/styles.xml`、`xl/sharedStrings.xml`（按需）、`[Content_Types].xml`、`_rels/.rels`；不含 `docProps`、主题、列宽定义（由阅读器默认）；首行使用加粗样式（index 1），被标记单元格使用黄底样式（index 2）。
   - 工作表名清洗非法字符 `[]:*?/\` 并截断至 31 字符，重名自动加后缀。
   - 不支持 `.xls`（97-2003）、`.csv`、`.numbers`；不输出图表、公式（PDF → XLSX 除 `=` 开头外不生成公式）。
-- 不支持的方向：图片 → DOCX/XLSX、DOCX ↔ XLSX、PPT/PPTX 任意方向、PDF → PPT、PDF → TXT（“导出文本”可导出 OCR 文本）。
+- 不支持的方向：图片 → DOCX/XLSX、DOCX ↔ XLSX、PPT/PPTX 任意方向、PDF → PPT。当前界面没有独立的“识别文字/导出 TXT”入口（`ExportKind.text` 已预留但未接入界面），OCR 仅作为扫描版 PDF → Word/Excel 转换的内部步骤使用。
 - 转换均在后台线程执行，**没有取消按钮**；大文档（数百页 PDF、含大量图片的 DOCX/XLSX）的耗时与峰值内存未实测。
 - 旋转过的 PDF 页面在 PDF → Office 时坐标可能不准确（Vision/PDFKit 坐标与页面旋转的组合未验证）。
-- 写入的 OOXML 仅经过静态检查，**尚未在 Microsoft Word / Excel / WPS / Pages 中实际打开验证**，首次验证时可能出现“文件需要修复”等兼容性问题，应优先回归。
+- 写入的 OOXML 仅经过编译与静态检查，**尚未在 Microsoft Word / Excel / WPS / Pages 中实际打开验证**，首次验证时可能出现“文件需要修复”等兼容性问题，应优先回归。
 
 ### 6. 其他
 
@@ -123,4 +123,4 @@
 - 未实现应用内购买、订阅、去广告（本来就没有广告）。
 - 文档文件名可能在极端字符（`/`、`:`）下被清洗，重命名逻辑未做非法字符处理（仅去除首尾空白与 `.pdf` 等后缀），需在真机上确认。
 - 应用图标由 `scripts/generate_app_icon.py` 程序化生成，非设计稿，质感有限。
-- 无单元测试（XCTest）目标；所有验证以静态检查与手工测试清单为准。
+- 无单元测试（XCTest）目标；当前验证仅为云端编译通过与静态检查，运行验证以手工测试清单为准。
