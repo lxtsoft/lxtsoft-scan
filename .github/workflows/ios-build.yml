@@ -1,0 +1,66 @@
+name: iOS Build Check
+
+# 在 GitHub 免费提供的 macOS 虚拟机上验证/构建本工程，不需要自己的 Mac。
+# - 推送到 GitHub 后自动运行，也可在 Actions 页面手动触发（workflow_dispatch）。
+# - 模拟器构建用于发现编译错误；无签名 IPA 产物可下载后用 Sideloadly/AltStore 等在 Windows 上自签安装。
+# - 详见 docs/CLOUD_BUILD.md
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show Xcode & runtimes
+        run: |
+          xcodebuild -version
+          xcrun simctl list runtimes || true
+
+      - name: Build for iOS Simulator (no code signing)
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project LXTsoftScan.xcodeproj \
+            -scheme LXTsoftScan \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO \
+            clean build
+
+      - name: Archive for device (unsigned)
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project LXTsoftScan.xcodeproj \
+            -scheme LXTsoftScan \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath build/LXTsoftScan.xcarchive \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            archive
+
+      - name: Package unsigned IPA
+        run: |
+          mkdir -p build/Payload
+          cp -R build/LXTsoftScan.xcarchive/Products/Applications/LXTsoftScan.app build/Payload/
+          cd build
+          zip -ry LXTsoftScan-unsigned.ipa Payload
+
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: LXTsoftScan-unsigned-ipa
+          path: build/LXTsoftScan-unsigned.ipa
+          if-no-files-found: error
