@@ -57,7 +57,8 @@ xcodebuild -project LXTsoftScan.xcodeproj -scheme LXTsoftScan \
 
 注意事项：
 - 未签名 IPA **不能直接安装**到未越狱 iPhone，必须再签名（见第四节）。
-- 免费额度、运行镜像（`macos-latest` 对应的 Xcode 版本）会随时间变化，以 GitHub 官方文档为准；若某版本 Xcode 与本工程不兼容，可把 `runs-on` 固定到具体镜像。
+- 工作流使用 `macos-15-intel`（Intel x86_64 运行器）。原因：`macos-latest`（Apple Silicon arm64）在公开仓库可能因容量不足长时间排队——2026-12-22 实测排队约 15 分钟后因“not acquired by Runner”被取消，随后改用 `macos-15-intel`。若该标签未来下线，可改回 `macos-latest`、`macos-14` 等可用标签。
+- 免费额度、运行镜像对应的 Xcode 版本会随时间变化，以 GitHub 官方文档为准。
 - 在 GitHub Actions 里做**正式签名并上传 TestFlight** 需要：付费 Apple Developer 账号、分发证书 `.p12` 与描述文件（或 App Store Connect API Key），把它们存为仓库 Secrets，再增加 `-exportArchive`/上传步骤。证书与密码只放 Secrets，不要写进仓库。需要时可按此思路补充工作流。
 
 ## 三、路线 2：借 Mac 最短路径

@@ -13,7 +13,9 @@ on:
 
 jobs:
   build:
-    runs-on: macos-latest
+    # 使用 Intel (x86_64) 版 macOS 运行器：macos-latest（arm64）在公开仓库经常因容量不足长时间排队，
+    # 2026-12-22 实测 macos-latest 排队 15 分钟后因无法分配运行器被取消；x86_64 运行器可用性更好。
+    runs-on: macos-15-intel
     timeout-minutes: 40
     steps:
       - name: Checkout
