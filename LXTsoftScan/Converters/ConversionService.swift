@@ -170,7 +170,7 @@ enum ConversionService {
     static func convertDOCXToPDF(docxURL: URL, outputURL: URL) throws -> ConversionReport {
         let model = try DOCXReader.read(url: docxURL)
         guard !model.blocks.isEmpty else { throw OfficeConversionError.emptyContent }
-        try OfficeToPDFRenderer.render(document: model, to: outputURL)
+        _ = try OfficeToPDFRenderer.render(document: model, to: outputURL)
 
         var paragraphCount = 0
         var tableCount = 0
@@ -194,7 +194,7 @@ enum ConversionService {
         let workbook = try XLSXReader.read(url: xlsxURL)
         let sheets = workbook.sheets.filter { !$0.rows.isEmpty }
         guard !sheets.isEmpty else { throw OfficeConversionError.emptyContent }
-        try OfficeToPDFRenderer.render(workbook: workbook, to: outputURL)
+        _ = try OfficeToPDFRenderer.render(workbook: workbook, to: outputURL)
 
         let rowCount = sheets.reduce(0) { $0 + $1.rows.count }
         let flaggedCount = sheets.reduce(0) { partial, sheet in
@@ -219,7 +219,42 @@ enum ConversionService {
         var nativeLines: [ExtractedLine] = []
         var nativeCharCount = 0
 
-        if let selection = page.selection(for: bounds) {
+        // PDFKit 的 PDFSelection 只有按行拆分（selectionsByLine），没有按词拆分。
+        // 这里用 page.string 与 page.characterBounds(at:) 建立逐字符坐标，再按所属行与空白字符切分成词。
+        let pageText = page.string ?? ""
+        let nsPageText = pageText as NSString
+        let maxChars = min(page.numberOfCharacters, nsPageText.length)
+        var pageChars: [(text: String, rect: CGRect)] = []
+        if maxChars > 0 && bounds.width > 0 && bounds.height > 0 {
+            pageChars.reserveCapacity(maxChars)
+            for charIndex in 0..<maxChars {
+                let charBounds = page.characterBounds(at: charIndex)
+                if charBounds.isNull || charBounds.isEmpty || charBounds.isInfinite { continue }
+                let charText = nsPageText.substring(with: NSRange(location: charIndex, length: 1))
+                let charRect = CGRect(x: charBounds.minX,
+                                      y: pageHeight - charBounds.maxY,
+                                      width: charBounds.width,
+                                      height: charBounds.height)
+                pageChars.append((text: charText, rect: charRect))
+            }
+        }
+
+        if pageChars.isEmpty, let wholeSelection = page.selection(for: bounds) {
+            let wholeText = (wholeSelection.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            if !wholeText.isEmpty {
+                let wholeBounds = wholeSelection.bounds(for: page)
+                if !wholeBounds.isNull && !wholeBounds.isEmpty && !wholeBounds.isInfinite {
+                    let rect = CGRect(x: wholeBounds.minX,
+                                      y: pageHeight - wholeBounds.maxY,
+                                      width: wholeBounds.width,
+                                      height: wholeBounds.height)
+                    let font = max(6, rect.height * 0.8)
+                    let word = ExtractedWord(text: wholeText, rect: rect, confidence: 1.0)
+                    nativeLines.append(ExtractedLine(words: [word], rect: rect, fontSize: font, confidence: 1.0))
+                    nativeCharCount += wholeText.count
+                }
+            }
+        } else if let selection = page.selection(for: bounds) {
             for lineSelection in selection.selectionsByLine() {
                 let text = (lineSelection.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
                 if text.isEmpty { continue }
@@ -230,18 +265,35 @@ enum ConversionService {
                                   width: lineBounds.width,
                                   height: lineBounds.height)
                 let fontSize = max(6, rect.height * 0.8)
+
+                // 收集中心点落在当前行范围内的字符，按空白字符切分成词。
+                let hitRect = rect.insetBy(dx: -1, dy: -1)
                 var words: [ExtractedWord] = []
-                for wordSelection in lineSelection.selectionsByWord() {
-                    let wordText = wordSelection.string ?? ""
-                    if wordText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { continue }
-                    let wordBounds = wordSelection.bounds(for: page)
-                    if wordBounds.isNull || wordBounds.isEmpty || wordBounds.isInfinite { continue }
-                    let wordRect = CGRect(x: wordBounds.minX,
-                                          y: pageHeight - wordBounds.maxY,
-                                          width: wordBounds.width,
-                                          height: wordBounds.height)
-                    words.append(ExtractedWord(text: wordText, rect: wordRect, confidence: 1.0))
+                var wordText = ""
+                var wordRect = CGRect.null
+                func flushWord() {
+                    let trimmed = wordText.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !trimmed.isEmpty, !wordRect.isNull, !wordRect.isEmpty {
+                        words.append(ExtractedWord(text: trimmed, rect: wordRect, confidence: 1.0))
+                    }
+                    wordText = ""
+                    wordRect = .null
                 }
+                for pageChar in pageChars {
+                    let center = CGPoint(x: pageChar.rect.midX, y: pageChar.rect.midY)
+                    if hitRect.contains(center) {
+                        if pageChar.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            flushWord()
+                        } else {
+                            wordText += pageChar.text
+                            wordRect = wordRect.isNull ? pageChar.rect : wordRect.union(pageChar.rect)
+                        }
+                    } else {
+                        flushWord()
+                    }
+                }
+                flushWord()
+                words.sort { $0.rect.minX < $1.rect.minX }
                 if words.isEmpty {
                     words = [ExtractedWord(text: text, rect: rect, confidence: 1.0)]
                 }
